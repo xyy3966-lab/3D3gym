@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEXUS | Immersive Virtual Gym</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- GSAP for Cinematic Animation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    
+    <!-- Three.js & Post Processing -->
+    <script async src="https://unpkg.com/es-module-shims@1.6.3/dist/es-module-shims.js"></script>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.154.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.154.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap');
+
+        :root {
+            --neon-cyan: #00f3ff;
+            --neon-pink: #ff0055;
+            --dark-void: #050505;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: var(--dark-void);
+            font-family: 'Rajdhani', sans-serif;
+            color: white;
+            user-select: none;
+        }
+
+        /* --- SCREEN BREAKING UI STYLES --- */
+        
+        /* Loading Screen */
+        #loader {
+            position: fixed;
+            inset: 0;
+            background: #000;
+            z-index: 9999;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+        .glitch-text {
+            font-family: 'Orbitron';
+            font-size: 4rem;
+            font-weight: 900;
+            position: relative;
+            color: white;
+        }
+        .glitch-text::before, .glitch-text::after {
+            content: attr(data-text);
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+        }
+        .glitch-text::before {
+            left: 2px;
+            text-shadow: -1px 0 var(--neon-pink);
+            clip: rect(44px, 450px, 56px, 0);
+            animation: glitch-anim 5s infinite linear alternate-reverse;
+        }
+        .glitch-text::after {
+            left: -2px;
+            text-shadow: -1px 0 var(--neon-cyan);
+            clip: rect(44px, 450px, 56px, 0);
+            animation: glitch-anim2 5s infinite linear alternate-reverse;
+        }
+
+        @keyframes glitch-anim {
+            0% { clip: rect(10px, 9999px, 30px, 0); }
+            20% { clip: rect(50px, 9999px, 80px, 0); }
+            40% { clip: rect(20px, 9999px, 60px, 0); }
+            60% { clip: rect(80px, 9999px, 100px, 0); }
+            100% { clip: rect(40px, 9999px, 90px, 0); }
+        }
+
+        /* HUD UI Layer */
+        #ui-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        /* Navigation */
+        .nav-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 2rem;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: auto;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
+        }
+
+        /* Screen Breaking Buttons */
+        .cyber-btn {
+            background: rgba(0,0,0,0.6);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: white;
+            padding: 1rem 2.5rem;
+            font-family: 'Orbitron';
+            font-weight: 700;
+            text-transform: uppercase;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.2s;
+            clip-path: polygon(10% 0, 100% 0, 100% 70%, 90% 100%, 0 100%, 0 30%);
+        }
+        
+        .cyber-btn:hover {
+            background: rgba(0, 243, 255, 0.1);
+            border-color: var(--neon-cyan);
+            color: var(--neon-cyan);
+            transform: scale(1.05);
+            text-shadow: 0 0 10px var(--neon-cyan);
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.4);
+        }
+
+        .cyber-btn.active {
+            background: var(--neon-cyan);
+            color: black;
+            box-shadow: 0 0 30px var(--neon-cyan);
+        }
+
+        /* Content Panels (Floating in 3D space visually) */
+        .content-panel {
+            position: absolute;
+            pointer-events: auto;
+            display: none; /* Hidden by default */
+            opacity: 0;
+            transform: scale(0.9);
+            transition: opacity 0.5s, transform 0.5s;
+        }
+        .content-panel.visible {
+            display: block;
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .glass-hud {
+            background: rgba(5, 5, 5, 0.7);
+            backdrop-filter: blur(10px);
+            border-left: 4px solid var(--neon-cyan);
+            padding: 3rem;
+            max-width: 500px;
+            clip-path: polygon(0 0, 100% 0, 100% 85%, 90% 100%, 0 100%);
+        }
+
+        /* Forms */
+        .cyber-input {
+            width: 100%;
+            background: rgba(255,255,255,0.05);
+            border: none;
+            border-bottom: 2px solid #333;
+            padding: 1rem;
+            color: white;
+            font-family: 'Rajdhani';
+            font-size: 1.2rem;
+            margin-bottom: 1rem;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+        .cyber-input:focus {
+            border-bottom-color: var(--neon-pink);
+        }
+
+        /* Pricing 3D Cards */
+        .price-item {
+            position: absolute;
+            width: 300px;
+            height: 400px;
+            background: rgba(0,0,0,0.6);
+            border: 1px solid var(--neon-cyan);
+            padding: 2rem;
+            pointer-events: auto;
+            cursor: pointer;
+            transition: 0.3s;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .price-item:hover {
+            background: rgba(0, 243, 255, 0.1);
+            transform: translateY(-20px) scale(1.05);
+            z-index: 50;
+            box-shadow: 0 0 30px var(--neon-cyan);
+        }
+
+        /* Glitch Overlay Effect */
+        #glitch-overlay {
+            position: fixed;
+            inset: 0;
+            background: white;
+            z-index: 999;
+            opacity: 0;
+            pointer-events: none;
+            mix-blend-mode: exclusion;
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- 1. 3D Canvas -->
+    <canvas id="world" class="block w-full h-screen"></canvas>
+    
+    <!-- 2. Cinematic Glitch Overlay -->
+    <div id="glitch-overlay"></div>
+
+    <!-- 3. UI Layer -->
+    <div id="ui-layer">
+        
+        <!-- Top Navigation -->
+        <nav class="nav-bar">
+            <div class="text-2xl font-bold font-['Orbitron'] tracking-widest text-[var(--neon-cyan)] drop-shadow-[0_0_10px_rgba(0,243,255,0.8)]">
+                NEXUS <span class="text-white text-sm tracking-normal opacity-50">VIRTUAL GYM</span>
+            </div>
+            <div class="flex gap-4">
+                <button class="cyber-btn active" onclick="navigateTo('home')">HOME</button>
+                <button class="cyber-btn" onclick="navigateTo('pricing')">PACKAGES</button>
+                <button class="cyber-btn" onclick="navigateTo('dashboard')">DASHBOARD</button>
+            </div>
+        </nav>
+
+        <!-- SECTION: HOME -->
+        <div id="section-home" class="content-panel visible" style="top: 30%; left: 10%;">
+            <div class="glass-hud">
+                <h1 class="text-6xl font-['Orbitron'] font-black mb-4 leading-none">
+                    BUILD<br>THE<br>FUTURE
+                </h1>
+                <p class="text-gray-300 text-lg mb-8 border-l-2 border-[var(--neon-pink)] pl-4">
+                    Welcome to the first fully immersive bio-digital training facility. 
+                    Experience gravity simulation, AI resistance, and neuro-feedback loops.
+                </p>
+                <div class="flex gap-4">
+                    <button class="cyber-btn" onclick="simulateLogin()">INITIALIZE SESSION</button>
+                    <button class="cyber-btn" style="border-color: var(--neon-pink);" onclick="navigateTo('pricing')">VIEW PRICING</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECTION: PRICING (3D Space) -->
+        <div id="section-pricing" class="content-panel" style="top: 20%; left: 50%; transform: translateX(-50%);">
+            <h2 class="text-4xl font-['Orbitron'] text-center mb-8 w-full text-[var(--neon-cyan)] tracking-widest" style="text-shadow: 0 0 20px var(--neon-cyan);">SELECT MODULE</h2>
+            
+            <!-- These are HTML elements positioned absolutely, visually interacting with 3D -->
+            <div class="relative w-[800px] h-[500px]">
+                <div class="price-item" style="left: 0; top: 50px;">
+                    <h3 class="text-xl font-bold">INITIATE</h3>
+                    <div class="text-4xl font-['Orbitron'] my-4">$49</div>
+                    <ul class="text-sm space-y-2 text-gray-400">
+                        <li>• Virtual Floor Access</li>
+                        <li>• Basic Avatar</li>
+                        <li>• Community Node</li>
+                    </ul>
+                    <button class="cyber-btn w-full mt-4" onclick="buyPlan('INITIATE', 49)">SELECT</button>
+                </div>
+
+                <div class="price-item" style="left: 250px; top: 0; border-color: var(--neon-pink); background: rgba(255,0,85,0.05);">
+                    <div style="position: absolute; top: -10px; right: -10px; background: var(--neon-pink); color: black; font-size: 10px; padding: 2px 5px; font-weight: bold;">HOT</div>
+                    <h3 class="text-xl font-bold text-[var(--neon-pink)]">ELITE</h3>
+                    <div class="text-4xl font-['Orbitron'] my-4">$99</div>
+                    <ul class="text-sm space-y-2 text-gray-400">
+                        <li>• All Initiate Perks</li>
+                        <li>• Haptic Suit Sync</li>
+                        <li>• AI Personal Trainer</li>
+                    </ul>
+                    <button class="cyber-btn w-full mt-4" style="border-color: var(--neon-pink);" onclick="buyPlan('ELITE', 99)">SELECT</button>
+                </div>
+
+                <div class="price-item" style="left: 500px; top: 50px;">
+                    <h3 class="text-xl font-bold">LEGACY</h3>
+                    <div class="text-4xl font-['Orbitron'] my-4">$199</div>
+                    <ul class="text-sm space-y-2 text-gray-400">
+                        <li>• God Mode Access</li>
+                        <li>• Private Server</li>
+                        <li>• DNA Integration</li>
+                    </ul>
+                    <button class="cyber-btn w-full mt-4" onclick="buyPlan('LEGACY', 199)">SELECT</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECTION: LOGIN/DASHBOARD -->
+        <div id="section-dashboard" class="content-panel" style="top: 50%; left: 50%; transform: translate(-50%, -50%); width: 400px;">
+            <div class="glass-hud text-center border-l-0 border-t-4" style="border-color: var(--neon-pink);">
+                <h2 id="dashboard-title" class="text-2xl font-['Orbitron'] mb-6">SYSTEM LOGIN</h2>
+                
+                <div id="login-form">
+                    <input type="text" class="cyber-input" placeholder="AGENT ID" id="login-user">
+                    <input type="password" class="cyber-input" placeholder="ACCESS KEY" id="login-pass">
+                    <button class="cyber-btn w-full mt-4" onclick="handleLogin()">AUTHENTICATE</button>
+                </div>
+
+                <div id="dashboard-content" class="hidden text-left">
+                    <div class="text-[var(--neon-cyan)] mb-4">Welcome, Agent.</div>
+                    <div class="bg-black/50 p-2 mb-2 border border-gray-700">
+                        <div class="text-xs text-gray-500">STATUS</div>
+                        <div class="text-green-400">ONLINE</div>
+                    </div>
+                    <div class="bg-black/50 p-2 mb-4 border border-gray-700">
+                        <div class="text-xs text-gray-500">CURRENT PLAN</div>
+                        <div class="text-white font-bold" id="user-plan">NONE</div>
+                    </div>
+                    <button class="cyber-btn w-full text-xs" onclick="triggerLogout()">TERMINATE SESSION</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- MAIN LOGIC SCRIPT -->
+    <script type="module">
+        import * as THREE from 'three';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+        import { RGBShiftShader } from 'three/addons/shaders/RGBShiftShader.js';
+        import { GlitchPass } from 'three/addons/postprocessing/GlitchPass.js';
+
+        // --- 1. MOCK BACKEND SERVICE (Simulates Server) ---
+        class MockBackend {
+            constructor() {
+                this.latency = 1500; // Fake network delay
+            }
+
+            async login(user, pass) {
+                await new Promise(r => setTimeout(r, this.latency));
+                if(user && pass) return { success: true, token: 'xyz-999', plan: 'GUEST' };
+                throw new Error('Invalid Credentials');
+            }
+
+            async buyPlan(plan, amount) {
+                await new Promise(r => setTimeout(r, this.latency));
+                return { success: true, transactionId: 'tx-' + Date.now() };
+            }
+        }
+        const API = new MockBackend();
+
+        // --- 2. THREE.JS SCENE SETUP ---
+        const canvas = document.querySelector('#world');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x050505, 0.02); // Cinematic depth fog
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
+        // Initial Camera Position (Home)
+        camera.position.set(0, 0, 5);
+
+        // --- 3. POST PROCESSING (THE CINEMATIC LOOK) ---
+        const renderScene = new RenderPass(scene, camera);
+        const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+        bloomPass.threshold = 0;
+        bloomPass.strength = 1.2; // High bloom for neon
+        bloomPass.radius = 0.5;
+
+        const rgbShiftPass = new ShaderPass(RGBShiftShader);
+        rgbShiftPass.uniforms['amount'].value = 0.0025;
+
+        const composer = new EffectComposer(renderer);
+        composer.addPass(renderScene);
+        composer.addPass(bloomPass);
+        composer.addPass(rgbShiftPass);
+
+        // --- 4. BUILDING THE VIRTUAL GYM (PROCEDURAL) ---
+        
+        // Floor (Reflective Grid)
+        const gridHelper = new THREE.GridHelper(100, 100, 0x00f3ff, 0x111111);
+        scene.add(gridHelper);
+
+        // Moving Particles (Dust)
+        const particlesGeom = new THREE.BufferGeometry();
+        const particlesCount = 2000;
+        const posArray = new Float32Array(particlesCount * 3);
+        for(let i=0; i<particlesCount*3; i++) {
+            posArray[i] = (Math.random() - 0.5) * 50;
+        }
+        particlesGeom.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+        const particlesMat = new THREE.PointsMaterial({ size: 0.05, color: 0x00f3ff, transparent: true, opacity: 0.6 });
+        const particleSystem = new THREE.Points(particlesGeom, particlesMat);
+        scene.add(particleSystem);
+
+        // The "Gym Equipment" Abstract Art
+        const group = new THREE.Group();
+        scene.add(group);
+
+        // Core Sculpture (The Centerpiece)
+        const coreGeo = new THREE.IcosahedronGeometry(1, 1);
+        const coreMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2, metalness: 0.9, wireframe: true });
+        const core = new THREE.Mesh(coreGeo, coreMat);
+        group.add(core);
+
+        // Glowing Rings
+        const ringGeo = new THREE.TorusGeometry(2, 0.02, 16, 100);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0xff0055 });
+        const ring1 = new THREE.Mesh(ringGeo, ringMat);
+        const ring2 = new THREE.Mesh(ringGeo, ringMat);
+        ring2.rotation.x = Math.PI / 2;
+        group.add(ring1, ring2);
+
+        // Floating Weights (Abstract Bars)
+        const barGeo = new THREE.CylinderGeometry(0.05, 0.05, 4, 8);
+        const barMat = new THREE.MeshStandardMaterial({ color: 0x555555, metalness: 1, roughness: 0.1 });
+        
+        for(let i=0; i<10; i++) {
+            const bar = new THREE.Mesh(barGeo, barMat);
+            bar.rotation.z = Math.PI / 2;
+            bar.position.set(
+                (Math.random() - 0.5) * 20,
+                (Math.random() - 0.5) * 10,
+                (Math.random() - 0.5) * 20 - 10
+            );
+            group.add(bar);
+        }
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x404040, 2);
+        scene.add(ambientLight);
+
+        const pointLight = new THREE.PointLight(0x00f3ff, 2, 50);
+        pointLight.position.set(2, 5, 2);
+        scene.add(pointLight);
+
+        const redLight = new THREE.PointLight(0xff0055, 2, 50);
+        redLight.position.set(-2, 2, 2);
+        scene.add(redLight);
+
+        // --- 5. INTERACTION & ANIMATION ---
+        
+        const clock = new THREE.Clock();
+        let mouseX = 0;
+        let mouseY = 0;
+
+        window.addEventListener('mousemove', (e) => {
+            mouseX = (e.clientX / window.innerWidth) * 2 - 1;
+            mouseY = -(e.clientY / window.innerHeight) * 2 + 1;
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = clock.getElapsedTime();
+
+            // Rotate Core
+            core.rotation.x = time * 0.2;
+            core.rotation.y = time * 0.1;
+
+            // Rotate Rings
+            ring1.rotation.x = time * 0.3;
+            ring1.rotation.y = time * 0.2;
+            ring2.rotation.y = time * 0.3;
+
+            // Move Particles
+            particleSystem.rotation.y = time * 0.05;
+
+            // Mouse Parallax on Group
+            group.rotation.y += (mouseX * 0.5 - group.rotation.y) * 0.05;
+            group.rotation.x += (mouseY * 0.5 - group.rotation.x) * 0.05;
+
+            // Camera Shake / Glitch on movement (subtle)
+            rgbShiftPass.uniforms['amount'].value = 0.0025 + (Math.sin(time * 20) * 0.0005);
+
+            composer.render();
+        }
+        animate();
+
+        // --- 6. FRONTEND LOGIC & NAVIGATION ---
+
+        // Screen Glitch Effect
+        function triggerGlitch() {
+            const overlay = document.getElementById('glitch-overlay');
+            gsap.fromTo(overlay, { opacity: 0.8 }, { opacity: 0, duration: 0.3 });
+        }
+
+        // Navigation System (Moves Camera)
+        window.navigateTo = (section) => {
+            triggerGlitch();
+
+            // Hide all panels
+            document.querySelectorAll('.content-panel').forEach(el => el.classList.remove('visible'));
+            document.querySelectorAll('.cyber-btn').forEach(btn => btn.classList.remove('active'));
+
+            // Camera Moves
+            let targetPos = { x: 0, y: 0, z: 5 };
+            
+            if (section === 'home') {
+                targetPos = { x: 0, y: 0, z: 5 };
+                document.querySelector('#section-home').classList.add('visible');
+                document.querySelector('button[onclick="navigateTo(\'home\')"]').classList.add('active');
+            } else if (section === 'pricing') {
+                targetPos = { x: 0, y: 0, z: -5 }; // Move back
+                document.querySelector('#section-pricing').classList.add('visible');
+                document.querySelector('button[onclick="navigateTo(\'pricing\')"]').classList.add('active');
+            } else if (section === 'dashboard') {
+                targetPos = { x: -3, y: 1, z: 2 }; // Side angle
+                document.querySelector('#section-dashboard').classList.add('visible');
+                document.querySelector('button[onclick="navigateTo(\'dashboard\')"]').classList.add('active');
+            }
+
+            // GSAP Camera Animation
+            gsap.to(camera.position, {
+                x: targetPos.x,
+                y: targetPos.y,
+                z: targetPos.z,
+                duration: 1.5,
+                ease: "power3.inOut"
+            });
+        };
+
+        // Simulate Login
+        window.simulateLogin = () => {
+            window.navigateTo('dashboard');
+        };
+
+        window.handleLogin = async () => {
+            const btn = document.querySelector('#section-dashboard button');
+            const originalText = btn.innerText;
+            btn.innerText = "HANDSHAKING...";
+            
+            try {
+                const res = await API.login('user', 'pass');
+                document.getElementById('login-form').classList.add('hidden');
+                document.getElementById('dashboard-content').classList.remove('hidden');
+                document.getElementById('dashboard-title').innerText = "ACCESS GRANTED";
+                document.getElementById('dashboard-title').style.color = "var(--neon-cyan)";
+                btn.innerText = originalText;
+                triggerGlitch();
+            } catch (e) {
+                alert("ACCESS DENIED");
+                btn.innerText = originalText;
+            }
+        };
+
+        // Buy Plan (Payment Simulation)
+        window.buyPlan = async (plan, amount) => {
+            triggerGlitch();
+            if(!confirm(`CONFIRM PURCHASE: ${plan} for $${amount}?`)) return;
+
+            const btn = event.target;
+            btn.innerText = "ENCRYPTING...";
+            
+            try {
+                const res = await API.buyPlan(plan, amount);
+                alert(`TRANSACTION COMPLETE. ${plan} MODULE INSTALLED.`);
+                document.getElementById('user-plan').innerText = plan;
+                navigateTo('dashboard');
+            } catch (e) {
+                alert("TRANSACTION FAILED");
+                btn.innerText = "RETRY";
+            }
+        };
+
+        // Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+</body>
+</html>
